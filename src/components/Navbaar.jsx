@@ -1,12 +1,18 @@
 
 import { Link, useNavigate } from 'react-router-dom'
 import React from 'react'
+import { useDispatch, useSelector } from 'react-redux'
+import { logout } from '../../app/features/authSlice'
+ 
 
 const Navbaar = () => {
-    const user = {name: 'Jim Carry'}
+     const {user} = useSelector(state => state.auth)
+    const dispatch = useDispatch()
     const navigate = useNavigate()
     const logoutuser = ()=>{
         navigate('/')
+
+     dispatch(logout())
     }
   return (
     <div className='shadow bg-white'>

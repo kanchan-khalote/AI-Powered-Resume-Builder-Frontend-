@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'  // ✅ removed 'act'
+import React, { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { dummyResumeData } from '../assets/assets'
 import { ArrowLeftIcon, Briefcase, ChevronRight, ChevronLeft, FileText, FolderIcon, GraduationCap, Sparkles, User, Share2Icon, EyeIcon, EyeOffIcon, DownloadIcon } from 'lucide-react'
@@ -11,13 +11,19 @@ import ExperienceForm from '../components/ExperienceForm'
 import EducationForm from '../components/EducationForm'
 import ProjectForm from '../components/ProjectForm'
 import SkillsForm from '../components/SkillsForm'
+import { useSelector } from 'react-redux'
+import toast from 'react-hot-toast'
+import api from '../configs/api'
+import jsPDF from 'jspdf';
+import html2canvas from 'html2canvas-pro';
 
 const ResumeBuilder = () => {
   const { resumeId } = useParams()
+  const {token} = useSelector(state => state.auth)
   const [resumeData, setResumeData] = useState({
     _id: '',
     title: '',
-    personalInfo: {},           // ✅ consistent key name
+    personal_info: {},        // ✅ fixed: personalInfo → personal_info
     professional_summary: "",
     experience: [],
     education: [],
@@ -28,14 +34,6 @@ const ResumeBuilder = () => {
     public: false,
   })
 
-  const loadExistingResume = async () => {
-    const resume = dummyResumeData.find(resume => resume._id === resumeId)
-    if (resume) {
-      setResumeData(resume)
-      document.title = resume.title
-    }
-  }
-
   const [activeSectionIndex, setActiveSectionIndex] = useState(0)
   const [removeBackground, setRemoveBackground] = useState(false)
 
@@ -43,38 +41,109 @@ const ResumeBuilder = () => {
     { id: "personal", name: "Personal Info", icon: User },
     { id: "summary", name: "Summary", icon: FileText },
     { id: "experience", name: "Experience", icon: Briefcase },
-    { id: "education", name: "Education", icon: GraduationCap },  // ✅ fixed typo
+    { id: "education", name: "Education", icon: GraduationCap },
     { id: "projects", name: "Projects", icon: FolderIcon },
     { id: "skills", name: "Skills", icon: Sparkles },
   ]
 
   const activeSection = sections[activeSectionIndex]
 
+  const loadExistingResume = async () => {
+    try {
+      const {data} = await api.get('/api/resumes/get/' + resumeId, {headers:{Authorization: token}})
+      if(data.resume){
+        setResumeData(data.resume)
+        document.title = data.resume.title
+      }
+    } catch (error) {
+      console.log(error.message)
+    }
+  }
+
   useEffect(() => {
     loadExistingResume()
   }, [])
 
-  const changeResumeVisibility = async () =>{
-    setResumeData({...resumeData, public: !resumeData.public})
+  const changeResumeVisibility = async () => {
+    try {
+      const formData = new FormData()
+      formData.append("resumeId", resumeId)
+      formData.append("resumeData", JSON.stringify({public: !resumeData.public}))
+      const {data} = await api.put('/api/resumes/update', formData, {headers:{Authorization: token}})
+      setResumeData({...resumeData, public: !resumeData.public})
+      toast.success(data.message)
+    } catch(error) {
+      console.error("Error saving resume:", error)
+    }
   }
 
-  const handleShare = () =>{
+  const handleShare = () => {
     const frontendUrl = window.location.href.split('/app/')[0];
     const resumeUrl = frontendUrl + '/view/' + resumeId;
-
     if(navigator.share){
-      navigator.share({url: resumeUrl,text: "My Resume",})
-    }else{
+      navigator.share({url: resumeUrl, text: "My Resume"})
+    } else {
       alert('Share not supported on this browser.')
-    } 
+    }
   }
-  const downloadResume = ()=>{
-      window.print();
+
+  
+  
+    const downloadResume = async () => {
+      const element = document.getElementById('resume-preview');
+      
+      const canvas = await html2canvas(element, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+      });
+
+      const imgData = canvas.toDataURL('image/jpeg', 0.98);
+      const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+      
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      
+      pdf.addImage(imgData, 'JPEG', 0, 0, pageWidth, pageHeight);
+      pdf.save('resume.pdf');
+    };
+
+  const saveResume = async () => {
+
+     try {
+    let updatedResumeData = structuredClone(resumeData)
+
+
+   
+    if(typeof resumeData.personal_info?.image === 'object'){
+      delete updatedResumeData.personal_info.image
+    }
+
+    const formData = new FormData();
+    formData.append("resumeId", resumeId)
+    formData.append("resumeData", JSON.stringify(updatedResumeData)) 
+    removeBackground && formData.append("removeBackground", "yes");
+    typeof resumeData.personal_info?.image === 'object' && formData.append("image", resumeData.personal_info.image)
+
+   const {data} = await api.put('/api/resumes/update', formData, {
+  headers: {
+    Authorization: token,
+    'Content-Type': 'multipart/form-data'  // force override
   }
+})
+    toast.success(data.message)
+      // ...existing code...
+    } catch(error) {
+      console.error("Save error:", error?.response?.data || error.message) // ye add karo
+      throw error 
+    }
+  }
+    
+  
 
   return (
     <div>
-      <div className='max-w-7xl mx-auto px-4 py-6'>  {/* ✅ fixed 7x1 → 7xl */}
+      <div className='max-w-7xl mx-auto px-4 py-6'>
         <Link to={'/app'} className='inline-flex gap-2 items-center text-slate-500 hover:text-slate-700 transition-all'>
           <ArrowLeftIcon className='size-4' /> Back to Dashboard
         </Link>
@@ -93,7 +162,7 @@ const ResumeBuilder = () => {
                 style={{ width: `${activeSectionIndex * 100 / (sections.length - 1)}%` }} />
 
               {/* Section Navigation */}
-              <div className='flex justify-between items-center mb-6 border-b border-gray-300 py-1'>  {/* ✅ fixed py-l → py-1 */}
+              <div className='flex justify-between items-center mb-6 border-b border-gray-300 py-1'>
                 <div className='flex items-center gap-4'>
                   <TemplateSeslector selectesTemplate={resumeData.template} onChange={(template) => setResumeData(prev => ({ ...prev, template }))} />
                   <ColorPicker selectedColor={resumeData.accent_color} onChange={(color) => setResumeData(prev => ({ ...prev, accent_color: color }))} />
@@ -101,7 +170,7 @@ const ResumeBuilder = () => {
                 <div className='flex items-center'>
                   {activeSectionIndex !== 0 && (
                     <button
-                      onClick={() => setActiveSectionIndex((prev) => Math.max(prev - 1, 0))}  // ✅ fixed arrow fn
+                      onClick={() => setActiveSectionIndex((prev) => Math.max(prev - 1, 0))}
                       className='flex items-center gap-1 p-3 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 transition-all'
                     >
                       <ChevronLeft className='size-4' /> Previous
@@ -121,8 +190,8 @@ const ResumeBuilder = () => {
               <div className='space-y-6'>
                 {activeSection.id === 'personal' && (
                   <PersonalInfo
-                    data={resumeData.personalInfo}   // ✅ fixed key
-                    onChange={(data) => setResumeData(prev => ({ ...prev, personalInfo: data }))}
+                    data={resumeData.personal_info}  
+                    onChange={(data) => setResumeData(prev => ({ ...prev, personal_info: data }))}  
                     removeBackground={removeBackground}
                     setRemoveBackground={setRemoveBackground}
                   />
@@ -146,24 +215,30 @@ const ResumeBuilder = () => {
                     onChange={(data) => setResumeData(prev => ({ ...prev, education: data }))}
                   />
                 )}
-
                 {activeSection.id === 'projects' && (
                   <ProjectForm
                     data={resumeData.project}
                     onChange={(data) => setResumeData(prev => ({ ...prev, project: data }))}
                   />
                 )}
-
                 {activeSection.id === 'skills' && (
                   <SkillsForm
                     data={resumeData.skills}
                     onChange={(data) => setResumeData(prev => ({ ...prev, skills: data }))}
                   />
                 )}
-
-
               </div>
-              <button className='bg-gradient-to-br from-green-100 to-green-200 ring-green-300 text-green-600  ring hover:ring-green-400 transition-all rounded-md px-6 py-2 mt-6 text-sm'>
+
+              <button
+                onClick={() => {
+                  toast.promise(saveResume(), { 
+                    loading: 'Saving...',
+                    success: 'Saved!',
+                    error: 'Failed to save'
+                  })
+                }}
+                className='bg-gradient-to-br from-green-100 to-green-200 ring-green-300 text-green-600 ring hover:ring-green-400 transition-all rounded-md px-6 py-2 mt-6 text-sm'
+              >
                 Save Changes
               </button>
 
@@ -175,11 +250,11 @@ const ResumeBuilder = () => {
             <div className='relative w-full'>
               <div className='absolute bottom-3 left-0 right-0 flex items-center justify-end gap-2'>
                 {resumeData.public && (
-                  <button onClick={handleShare}className='flex items-center p-2 px-4 gap-2 text-xs bg-gradient-to-br from-blue-100 to-blue-200 text-blue-600 rounded-lg ring-1 ring-blue-300 hover:ring-2 transition-all cursor-pointer'>
+                  <button onClick={handleShare} className='flex items-center p-2 px-4 gap-2 text-xs bg-gradient-to-br from-blue-100 to-blue-200 text-blue-600 rounded-lg ring-1 ring-blue-300 hover:ring-2 transition-all cursor-pointer'>
                     <Share2Icon className='size-4' /> Share
                   </button>
                 )}
-                <button onClick={changeResumeVisibility}className='flex items-center gap-2 px-6 py-2 text-xs bg-gradient-to-br from-green-100 to-green-200 text-green-600 rounded-lg ring-green-300 hover:ring transition-colors'>
+                <button onClick={changeResumeVisibility} className='flex items-center gap-2 px-6 py-2 text-xs bg-gradient-to-br from-green-100 to-green-200 text-green-600 rounded-lg ring-green-300 hover:ring transition-colors'>
                   {resumeData.public ? <EyeIcon className='size-4' /> : <EyeOffIcon className='size-4' />}
                   {resumeData.public ? 'Public' : 'Private'}
                 </button>
@@ -187,7 +262,6 @@ const ResumeBuilder = () => {
                   <DownloadIcon className='size-4' /> Download
                 </button>
               </div>
-
             </div>
             <div>
               <ResumePreview data={resumeData} tempalate={resumeData.template} accentColor={resumeData.accent_color} />

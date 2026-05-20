@@ -1,8 +1,14 @@
 import {Lock,Mail,User2Icon} from 'lucide-react'
 import React from 'react'
+import api from '../configs/api'
+import { useDispatch } from 'react-redux'
+import { login } from '../../app/features/authSlice'
+import toast from 'react-hot-toast'
 
 
 const Login = () => {
+
+  const dispatch = useDispatch()
   const query = new URLSearchParams(window.location.search)
   const urlstate = query.get('state')
 
@@ -16,9 +22,36 @@ const Login = () => {
   })
 
   const handleSubmit = async (e) => {
-    e.preventDefault()
+  e.preventDefault()
+  try {
+    const { data } = await api.post(`/api/users/${state}`, formData)
+    dispatch(login(data))
+    localStorage.setItem('token', data.token)
+    toast.success(data.message)
+  } catch (error) {
+    // Network error (server down / no internet)
+    if (!error.response) {
+      toast.error('Network error, please check your connection')
+      return
+    }
 
+    // Server ne error response diya (400, 401, 404, 500 etc.)
+    const status = error.response.status
+    const message = error.response?.data?.message
+
+    if (status === 401) {
+      toast.error('Invalid email or password')
+    } else if (status === 404) {
+      toast.error('User not found')
+    } else if (status === 400) {
+      toast.error(message || 'Invalid input, please check your details')
+    } else if (status === 500) {
+      toast.error('Server error, please try again later')
+    } else {
+      toast.error(message || 'Something went wrong')
+    }
   }
+}
 
   const handleChange = (e) => {
     const { name, value } = e.target

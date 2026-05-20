@@ -2,18 +2,33 @@
 
 @import "tailwindcss";
 
-*{
+* {
     font-family: "Outfit", sans-serif;
-    
 }
-@layer base{
-    button{
+
+@layer base {
+    html {
+        font-size: 16px;
+        line-height: 1.6;
+    }
+
+    body {
+        @apply text-base;  /* 16px ensure karta hai */
+    }
+
+    h1 { @apply text-4xl font-bold; }
+    h2 { @apply text-3xl font-bold; }
+    h3 { @apply text-2xl font-semibold; }
+    h4 { @apply text-xl font-semibold; }
+    p  { @apply text-base leading-relaxed; }
+
+    button {
         @apply cursor-pointer;
     }
-    input:not([type="checkbox"]){
+    input:not([type="checkbox"]) {
         @apply outline-none focus:ring border border-gray-300 focus:ring-blue-500 focus:border-blue-500 rounded-lg;
     }
-    textarea{
+    textarea {
         @apply outline-none focus:ring border border-gray-300 focus:ring-blue-500 focus:border-blue-500 rounded-lg resize-none;
     }
 }
